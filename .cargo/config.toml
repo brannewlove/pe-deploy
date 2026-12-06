@@ -1,0 +1,2 @@
+# Note: Do not apply custom pthread static flags globally to host build scripts.
+# Release binaries are built cleanly via scripts/build-release.ps1.

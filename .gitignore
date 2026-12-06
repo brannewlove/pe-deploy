@@ -1,0 +1,7 @@
+/target/
+/dist/
+/relay-server/certs/
+/relay-server/.relay_token
+/scripts/rustc_gnu_shim.exe
+*.wim
+*.esd

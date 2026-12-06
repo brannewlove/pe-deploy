@@ -1,0 +1,1029 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PE-Deploy 마스터 콘솔 — 원격지원 & 1:N WIM 스트리밍 더빙</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel2: #1f2630;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #3b82f6;
+    --accent-hover: #2563eb;
+    --green: #22c55e;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --purple: #a855f7;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Malgun Gothic', 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 20px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .brand { font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+  .brand span.sub { font-size: 12px; font-weight: 400; color: var(--muted); }
+  .status-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600;
+    background: var(--panel2); border: 1px solid var(--border);
+  }
+  .badge.ok { border-color: #166534; background: #052e16; color: #86efac; }
+  .badge.warn { border-color: #92400e; background: #451a03; color: #fcd34d; }
+  .badge.err { border-color: #991b1b; background: #450a0a; color: #fca5a5; }
+  .badge.p2p { border-color: #1d4ed8; background: #172554; color: #93c5fd; }
+  .badge.relay { border-color: #6b21a8; background: #3b0764; color: #d8b4fe; }
+  button {
+    cursor: pointer; border: 1px solid var(--border); background: var(--panel2);
+    color: var(--text); padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 600;
+    transition: background .15s, border-color .15s;
+  }
+  button:hover { background: #2d3644; border-color: #4b5563; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: var(--accent-hover); }
+  button.danger { background: #7f1d1d; border-color: #991b1b; color: #fecaca; }
+  button.danger:hover { background: #991b1b; }
+  button.sm { padding: 4px 8px; font-size: 11px; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  input, select {
+    background: #0d1117; color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 8px; font-size: 12px; width: 100%;
+  }
+  input[type="checkbox"] { width: auto; accent-color: var(--accent); }
+  .layout {
+    display: grid;
+    grid-template-columns: 1.55fr 1fr;
+    gap: 16px;
+    padding: 16px 20px;
+    max-width: 1700px;
+    margin: 0 auto;
+  }
+  @media (max-width: 1150px) { .layout { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; overflow: hidden; display: flex; flex-direction: column;
+  }
+  .card-head {
+    padding: 11px 14px; background: var(--panel2); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 700;
+  }
+  .card-body { padding: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; padding: 8px 8px; border-bottom: 1px solid #21262d; vertical-align: middle; }
+  th { color: var(--muted); font-weight: 600; font-size: 11px; background: #12171e; }
+  tr:hover td { background: #1a212c; }
+  .mono { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 11px; }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field.full { grid-column: 1 / -1; }
+  .field label { color: var(--muted); font-size: 11px; font-weight: 600; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .wim-box {
+    margin-top: 8px; padding: 8px 10px; border-radius: 6px; font-size: 12px;
+    background: #0d1117; border: 1px solid var(--border);
+  }
+  .wim-box.ok { border-color: #166534; background: #052e16; color: #bbf7d0; }
+  .wim-box.warn { border-color: #b45309; background: #451a03; color: #fde68a; }
+  .wim-box.err { border-color: #b91c1c; background: #450a0a; color: #fecaca; }
+  .jobs-section { padding: 0 20px 24px; max-width: 1700px; margin: 0 auto; }
+  .job-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 12px; }
+  .job-card {
+    background: #12171e; border: 1px solid var(--border); border-radius: 8px; padding: 12px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .prog-track { height: 8px; background: #21262d; border-radius: 999px; overflow: hidden; }
+  .prog-fill { height: 100%; background: var(--accent); transition: width .2s; }
+  .prog-fill.done { background: var(--green); }
+  .prog-fill.fail { background: var(--red); }
+  .log-box {
+    background: #090c10; border: 1px solid #21262d; border-radius: 6px;
+    padding: 8px; height: 105px; overflow-y: auto; font-family: Consolas, monospace;
+    font-size: 11px; color: #c9d1d9; white-space: pre-wrap;
+  }
+
+  /* Remote Desktop & Shell Modal */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0, 0, 0, .78);
+    display: none; align-items: center; justify-content: center; z-index: 1000; padding: 14px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    width: 96vw; height: 92vh; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; display: flex; flex-direction: column; overflow: hidden;
+  }
+  .modal-body {
+    flex: 1; min-height: 0; display: grid; grid-template-columns: 1.7fr 1fr; overflow: hidden;
+  }
+  .modal-body.hide-shell { grid-template-columns: 1fr !important; grid-template-rows: 1fr !important; }
+  .modal-body.hide-shell .shell-pane { display: none; }
+  @media (max-width: 1050px) { .modal-body { grid-template-columns: 1fr; grid-template-rows: 1.4fr 1fr; } }
+  .screen-pane {
+    background: #000; display: flex; align-items: center; justify-content: center;
+    min-width: 0; min-height: 0; overflow: hidden; position: relative; border-right: 1px solid var(--border);
+  }
+  #remoteCanvas { display: block; outline: none; cursor: crosshair; }
+  .shell-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #0a0d12; overflow: hidden; }
+  .shell-out {
+    flex: 1; padding: 10px; overflow-y: auto; font-family: Consolas, monospace;
+    font-size: 12px; color: #d1fae5; white-space: pre-wrap; word-break: break-all;
+  }
+  .shell-in-bar { display: flex; gap: 6px; padding: 8px; border-top: 1px solid var(--border); background: var(--panel); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span>⚡ PE-Deploy 마스터 콘솔</span>
+    <span class="sub">하이브리드 P2P QUIC 홀펀칭 · E2EE 443 릴레이 · 1:N WinPE WIM 더빙</span>
+  </div>
+  <div class="status-bar">
+    <span id="relayBadge" class="badge warn">중계서버 연결 중...</span>
+    <span id="natBadge" class="badge">NAT: 측정 중</span>
+    <span id="fleetCountBadge" class="badge">WinPE 온라인: 0대</span>
+    <button class="sm" onclick="runNatDiagnose()">NAT 재진단</button>
+    <button class="sm" onclick="refreshAll()">새로고침</button>
+  </div>
+</header>
+
+<div class="layout">
+  <!-- Fleet Panel -->
+  <div class="card">
+    <div class="card-head">
+      <span>🖥️ WinPE 자동 연결 PC 목록 (Fleet)</span>
+      <div class="row">
+        <input id="filterInput" placeholder="호스트명/그룹 검색..." style="width:160px" oninput="renderFleet()" />
+        <button class="sm" onclick="toggleSelectAll(true)">전체 선택</button>
+        <button class="sm" onclick="toggleSelectAll(false)">선택 해제</button>
+      </div>
+    </div>
+    <div class="card-body" style="padding:0; overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:32px"><input type="checkbox" id="chkAll" onchange="toggleSelectAll(this.checked)" /></th>
+            <th>호스트명 / 그룹</th>
+            <th>네트워크 / NAT</th>
+            <th>하드웨어 / 펌웨어</th>
+            <th>장착 디스크</th>
+            <th>도구</th>
+            <th>상태</th>
+            <th>제어</th>
+          </tr>
+        </thead>
+        <tbody id="fleetBody">
+          <tr><td colspan="8" style="text-align:center; padding:32px; color:var(--muted);">
+            WinPE 부팅 후 <span class="mono">start_pe_agent.bat</span>가 실행된 PC가 여기에 자동으로 표시됩니다.
+          </td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 1:N WIM Deployment Panel -->
+  <div class="card">
+    <div class="card-head">
+      <span>💿 1:N WIM 스트리밍 더빙 설정</span>
+      <span id="selectedCountBadge" class="badge p2p">선택: 0대</span>
+    </div>
+    <div class="card-body">
+      <div class="form-grid">
+        <div class="field full">
+          <label>마스터 이미지 파일 경로 (마스터 PC 로컬 경로 .wim / .esd)</label>
+          <div class="row">
+            <input id="wimPath" placeholder="예: D:\Images\Windows11_Master.pipable.wim" />
+            <button onclick="inspectWim()" style="white-space:nowrap;">헤더 검사</button>
+          </div>
+          <div id="wimInfoBox" class="wim-box" style="display:none;"></div>
+        </div>
+
+        <div class="field">
+          <label>더빙 스트리밍 방식</label>
+          <select id="deployMode" onchange="toggleDeployFields()">
+            <option value="pipable_wim">Pipable WIM (wimlib 제로디스크, 권장)</option>
+            <option value="standard_dism">표준 WIM (WinPE 내장 DISM 호환)</option>
+            <option value="file_only">일반 파일 전송 (드라이버/도구 푸시)</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label>파티션 초기화 방식</label>
+          <select id="partMode">
+            <option value="keep_existing" selected>기존 파티션 유지 (지정 드라이브 적용 · 자동 초기화 안 함)</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label>대상 디스크 번호 (Disk N)</label>
+          <input id="diskIndex" type="number" min="0" value="0" />
+        </div>
+
+        <div class="field">
+          <label>WIM 이미지 인덱스 (Index)</label>
+          <input id="wimIndex" type="number" min="1" value="1" />
+        </div>
+
+        <div class="field">
+          <label>OS 적용 드라이브 / EFI 드라이브 (미입력 시 자동)</label>
+          <div class="row">
+            <input id="targetDrive" value="C:" title="OS 드라이브" />
+            <input id="efiDrive" value="" placeholder="비워두면 EFI 자동" title="EFI/시스템 드라이브 (비워두면 자동 탐지)" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label>동시 전송 대수 / 속도 제한(MB/s, 0=무제한)</label>
+          <div class="row">
+            <input id="maxConc" type="number" min="1" max="32" value="8" title="최대 동시 P2P 대수" />
+            <input id="bwLimit" type="number" min="0" step="1" value="0" title="스트림당 MB/s 제한" />
+          </div>
+        </div>
+
+        <div class="field full" id="destFileWrap" style="display:none;">
+          <label>대상 PC 저장 경로 (일반 파일 전송 모드 전용)</label>
+          <input id="destFilePath" placeholder="예: X:\Tools\driver.zip" />
+        </div>
+
+        <div class="field full">
+          <div class="row" style="flex-wrap:wrap; gap:14px; margin-top:4px;">
+            <label class="row" title="파티션 구조는 유지하고 지정한 OS 드라이브 볼륨만 NTFS 빠른 포맷 (기존 WindowsApps 권한 오류 방지)">
+              <input type="checkbox" id="chkFormatTarget" /> 🧹 대상 OS 드라이브 빠른 포맷 (NTFS)
+            </label>
+            <label class="row"><input type="checkbox" id="chkBootloader" checked /> bcdboot 부트로더 자동 구성</label>
+            <label class="row"><input type="checkbox" id="chkReboot" /> 완료 후 자동 재부팅</label>
+            <label class="row" title="디스크를 건드리지 않고 네트워크 스트리밍 속도와 SHA-256만 검증">
+              <input type="checkbox" id="chkDryRun" /> 🧪 Dry-Run(디스크 무손상 테스트)
+            </label>
+            <label class="row" title="UDP 홀펀칭을 건너뛰고 Termux 443 E2EE 릴레이를 강제 사용">
+              <input type="checkbox" id="chkForceRelay" /> 🔁 강제 릴레이 모드
+            </label>
+          </div>
+        </div>
+
+        <div class="field full" style="margin-top:6px;">
+          <button class="primary" style="padding:10px; font-size:13px;" onclick="startBatchDeploy()">
+            🚀 선택한 PC에 1:N 스트리밍 더빙 시작
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TCP Port Forwarding (SSH / RDP) Section -->
+<div class="jobs-section" style="padding-bottom:16px;">
+  <div class="card">
+    <div class="card-head">
+      <span>🔌 TCP 포트포워딩 (SSH / RDP / 업무망 서버 터널링)</span>
+      <span style="color:var(--muted); font-size:11px;">P2P QUIC 우선 직결 · E2EE 443 자동 폴백 · 네이티브 SSH/SFTP/RDP 클라이언트 지원</span>
+    </div>
+    <div class="card-body">
+      <div class="row" style="flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+        <select id="fwdAgent" style="width:220px;" title="대상 PC 선택"></select>
+        <input id="fwdLocalPort" type="number" min="0" max="65535" value="2222" style="width:105px;" placeholder="로컬포트" title="내 PC에서 열 로컬 포트 (0=자동)" />
+        <span style="color:var(--muted);">→</span>
+        <input id="fwdTargetHost" value="127.0.0.1" style="width:145px;" placeholder="원격 호스트(127.0.0.1)" title="대상 PC 자신은 127.0.0.1, 같은 망 다른 서버는 해당 사설 IP 입력" />
+        <span>:</span>
+        <input id="fwdTargetPort" type="number" min="1" max="65535" value="22" style="width:90px;" placeholder="원격포트" title="원격 포트 (SSH=22, RDP=3389)" />
+        <button class="sm" onclick="applyFwdPreset(2222, 22)" title="SSH 프리셋">SSH (22)</button>
+        <button class="sm" onclick="applyFwdPreset(13389, 3389)" title="Windows 원격데스크톱 프리셋">RDP (3389)</button>
+        <button class="primary sm" id="btnStartFwd" onclick="startForwardFromForm()">🔌 터널 열기</button>
+        <button class="sm" onclick="refreshForwards()">새로고침</button>
+      </div>
+      <div id="forwardsWrap" style="overflow-x:auto;">
+        <div style="color:var(--muted);">활성화된 TCP 포트포워딩이 없습니다. 위에서 프리셋을 선택하거나 PC 목록의 [SSH] / [RDP] 버튼을 누르세요.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Live Jobs Section -->
+<div class="jobs-section">
+  <div class="card">
+    <div class="card-head">
+      <span>📊 실시간 더빙 진행 현황 & 원격 로그</span>
+      <span style="color:var(--muted); font-size:11px;">P2P 직결 시 병렬 고속 전송 · Termux Wi-Fi 릴레이 폴백 시 자동 대기열 보호</span>
+    </div>
+    <div class="card-body">
+      <div id="jobsGrid" class="job-grid">
+        <div style="color:var(--muted);">진행 중이거나 최근 실행된 더빙 작업이 없습니다.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Remote Support Modal -->
+<div id="remoteModal" class="modal-backdrop">
+  <div class="modal">
+    <div class="card-head">
+      <div class="row">
+        <span id="remoteTitle">원격지원</span>
+        <span id="remoteTransportBadge" class="badge">연결 중...</span>
+        <span id="remoteResBadge" class="badge" style="display:none;"></span>
+      </div>
+      <div class="row">
+        <label style="font-size:11px; color:var(--muted);">FPS</label>
+        <select id="remoteFps" style="width:65px" onchange="applyScreenParams()">
+          <option value="5">5</option>
+          <option value="10" selected>10</option>
+          <option value="15">15</option>
+        </select>
+        <label style="font-size:11px; color:var(--muted);">화질</label>
+        <select id="remoteQuality" style="width:72px" onchange="applyScreenParams()">
+          <option value="40">저(40)</option>
+          <option value="60" selected>중(60)</option>
+          <option value="80">고(80)</option>
+        </select>
+        <button class="sm" onclick="sendRemoteCmd({type:'screen_key_frame'})">화면 갱신</button>
+        <button class="sm" onclick="sendShortcut([0x5B, 0x52])" title="Win+R 실행창">Win+R</button>
+        <button class="sm" onclick="sendShortcut([0x12, 0x09])" title="Alt+Tab 창 전환">Alt+Tab</button>
+        <button class="sm" onclick="sendRemoteCmd({type:'refresh_disks'})">디스크 조회</button>
+        <button class="sm" id="btnToggleShell" onclick="toggleShellPane()">CMD 숨기기</button>
+        <button class="sm" onclick="startRemoteShell()">CMD 시작</button>
+        <button class="sm danger" onclick="confirmRemoteReboot()">재부팅</button>
+        <button class="sm" onclick="closeRemote()">닫기 ✕</button>
+      </div>
+    </div>
+    <div class="modal-body">
+      <div class="screen-pane">
+        <canvas id="remoteCanvas" tabindex="0"></canvas>
+      </div>
+      <div class="shell-pane">
+        <div style="padding:8px 10px; background:#12171e; border-bottom:1px solid var(--border); font-weight:600; font-size:11px; color:var(--muted);">
+          💻 WinPE 원격 CMD 터미널 (UTF-8)
+        </div>
+        <div id="shellOut" class="shell-out">CMD 시작 버튼을 누르거나 아래에 명령을 입력하세요.\n</div>
+        <div class="shell-in-bar">
+          <input id="shellIn" class="mono" placeholder="예: diskpart / list disk / ipconfig" onkeydown="if(event.key==='Enter') sendShellLine()" />
+          <button class="primary sm" onclick="sendShellLine()">전송</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let fleet = [];
+let selectedAgents = new Set();
+let jobsMap = new Map();
+let remoteWs = null;
+let remoteAgentId = null;
+let shellStarted = false;
+
+function fmtBytes(b) {
+  if (!b) return '0 B';
+  const u = ['B','KB','MB','GB','TB'];
+  let i = 0, v = b;
+  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+  return `${v.toFixed(i >= 2 ? 1 : 0)} ${u[i]}`;
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function updateStatusUI(st) {
+  const rb = document.getElementById('relayBadge');
+  if (st.relay_connected) {
+    rb.className = 'badge ok';
+    rb.textContent = `중계서버 연결됨 (${st.observed_ip || 'OK'})`;
+  } else {
+    rb.className = 'badge err';
+    rb.textContent = '중계서버 연결 끊김 (재연결 중)';
+  }
+  const nb = document.getElementById('natBadge');
+  nb.textContent = `마스터 NAT: ${st.nat_type}` + (st.public_udp_addr ? ` (${st.public_udp_addr})` : '');
+  nb.className = 'badge ' + (st.nat_type === 'CONE_NAT' ? 'ok' : st.nat_type === 'UDP_BLOCKED' ? 'err' : 'warn');
+  document.getElementById('fleetCountBadge').textContent = `WinPE 온라인: ${st.agents_online}대`;
+}
+
+function renderFleet() {
+  const q = (document.getElementById('filterInput').value || '').toLowerCase();
+  const tbody = document.getElementById('fleetBody');
+  const filtered = fleet.filter(a =>
+    !q ||
+    (a.info.hostname || '').toLowerCase().includes(q) ||
+    (a.info.group || '').toLowerCase().includes(q) ||
+    a.agent_id.toLowerCase().includes(q)
+  );
+
+  // Prune offline selections
+  const onlineSet = new Set(fleet.map(a => a.agent_id));
+  for (const id of Array.from(selectedAgents)) {
+    if (!onlineSet.has(id)) selectedAgents.delete(id);
+  }
+  document.getElementById('selectedCountBadge').textContent = `선택: ${selectedAgents.size}대`;
+  syncForwardAgentSelect();
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:32px; color:var(--muted);">온라인 상태인 WinPE 클라이언트가 없습니다.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered.map(a => {
+    const info = a.info || {};
+    const checked = selectedAgents.has(a.agent_id) ? 'checked' : '';
+    const disksHtml = (info.disks || []).map(d =>
+      `<div class="mono">Disk ${d.index}: ${esc(d.model)} (${fmtBytes(d.size_bytes)}, ${esc(d.bus_type)}/${esc(d.partition_style)})</div>`
+    ).join('') || '<span style="color:var(--muted)">디스크 정보 없음</span>';
+
+    const natClass = info.nat_type === 'CONE_NAT' ? 'ok' : info.nat_type === 'UDP_BLOCKED' ? 'err' : 'warn';
+    const toolsHtml =
+      `<span class="badge ${info.wimlib_available ? 'ok' : 'warn'}">wimlib:${info.wimlib_available ? 'O' : 'X'}</span> ` +
+      `<span class="badge ${info.dism_available ? 'ok' : 'warn'}">DISM:${info.dism_available ? 'O' : 'X'}</span>`;
+
+    let statusHtml = `<span class="badge">${esc(info.status || 'idle')}</span>`;
+    if (info.active_deploy && !info.active_deploy.finished) {
+      statusHtml = `<span class="badge p2p">${esc(info.active_deploy.stage)} ${info.active_deploy.percent.toFixed(0)}%</span>`;
+    } else if (info.status === 'done') {
+      statusHtml = `<span class="badge ok">완료</span>`;
+    } else if (info.status === 'error') {
+      statusHtml = `<span class="badge err">오류</span>`;
+    }
+
+    return `<tr>
+      <td><input type="checkbox" ${checked} onchange="toggleAgent('${esc(a.agent_id)}', this.checked)" /></td>
+      <td>
+        <div style="font-weight:700">${esc(info.hostname || a.agent_id)}</div>
+        <div class="mono" style="color:var(--muted)">${esc(info.group || 'DEFAULT')} · ${esc(a.agent_id)}</div>
+      </td>
+      <td>
+        <div class="mono">${esc((info.local_ips || []).join(', ') || a.remote_ip)}</div>
+        <div class="mono" style="color:var(--muted)">${esc(info.mac || '')}</div>
+        <span class="badge ${natClass}" style="margin-top:3px">${esc(info.nat_type || 'UNKNOWN')}</span>
+      </td>
+      <td>
+        <div>${esc(info.firmware || 'Unknown')} · ${info.cpu_cores || 0}C / ${Math.round((info.ram_mb || 0)/1024)}GB</div>
+      </td>
+      <td>${disksHtml}</td>
+      <td>${toolsHtml}</td>
+      <td>${statusHtml}</td>
+      <td>
+        <div class="row" style="flex-wrap:wrap; gap:4px;">
+          <button class="sm primary" onclick="openRemote('${esc(a.agent_id)}', '${esc(info.hostname || a.agent_id)}')">원격지원</button>
+          <button class="sm" onclick="quickForward('${esc(a.agent_id)}', 2222, 22)" title="원클릭 SSH 터널 (127.0.0.1:2222 → 22)">SSH</button>
+          <button class="sm" onclick="quickForward('${esc(a.agent_id)}', 13389, 3389)" title="원클릭 RDP 터널 (127.0.0.1:13389 → 3389)">RDP</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function toggleAgent(id, checked) {
+  if (checked) selectedAgents.add(id); else selectedAgents.delete(id);
+  document.getElementById('selectedCountBadge').textContent = `선택: ${selectedAgents.size}대`;
+  syncForwardAgentSelect();
+}
+
+function toggleSelectAll(checked) {
+  selectedAgents.clear();
+  if (checked) fleet.forEach(a => selectedAgents.add(a.agent_id));
+  document.getElementById('chkAll').checked = checked;
+  renderFleet();
+}
+
+function toggleDeployFields() {
+  const mode = document.getElementById('deployMode').value;
+  document.getElementById('destFileWrap').style.display = mode === 'file_only' ? 'flex' : 'none';
+}
+
+async function inspectWim() {
+  const path = document.getElementById('wimPath').value.trim();
+  const box = document.getElementById('wimInfoBox');
+  if (!path) { alert('마스터 PC의 이미지 경로를 입력하세요.'); return; }
+  box.style.display = 'block';
+  box.className = 'wim-box';
+  box.textContent = '헤더 검사 중...';
+
+  const res = await fetch('/api/inspect-wim', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ file_path: path })
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    box.className = 'wim-box err';
+    box.textContent = data.error || '파일 검사 실패';
+    return;
+  }
+  if (data.format === 'pipable_wim') {
+    box.className = 'wim-box ok';
+    document.getElementById('deployMode').value = 'pipable_wim';
+    box.innerHTML = `✅ <b>${esc(data.file_name)}</b> (${fmtBytes(data.file_size)})<br>${esc(data.message)}`;
+  } else if (data.format === 'standard_wim') {
+    box.className = 'wim-box warn';
+    document.getElementById('deployMode').value = 'standard_dism';
+    box.innerHTML = `ℹ️ <b>${esc(data.file_name)}</b> (${fmtBytes(data.file_size)})<br>${esc(data.message)}<br>` +
+      `<button class="sm" style="margin-top:6px" onclick="convertPipable()">⚡ 마스터 PC에서 Pipable WIM 변환 실행</button>`;
+  } else {
+    box.className = 'wim-box err';
+    box.innerHTML = `⚠️ <b>${esc(data.file_name)}</b> (${fmtBytes(data.file_size)})<br>${esc(data.message)}`;
+  }
+}
+
+async function convertPipable() {
+  const path = document.getElementById('wimPath').value.trim();
+  const box = document.getElementById('wimInfoBox');
+  box.className = 'wim-box warn';
+  box.textContent = 'Pipable WIM 변환 중입니다 (파일 크기에 따라 수 분 소요)...';
+  const res = await fetch('/api/convert-pipable', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ file_path: path })
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    box.className = 'wim-box err';
+    box.textContent = data.error || '변환 실패';
+    return;
+  }
+  document.getElementById('wimPath').value = data.output_path;
+  inspectWim();
+}
+
+async function startBatchDeploy() {
+  const ids = Array.from(selectedAgents);
+  if (ids.length === 0) { alert('좌측 목록에서 더빙할 WinPE PC를 1대 이상 선택하세요.'); return; }
+  const filePath = document.getElementById('wimPath').value.trim();
+  if (!filePath) { alert('마스터 이미지 파일 경로를 입력하세요.'); return; }
+
+  const dryRun = document.getElementById('chkDryRun').checked;
+  const partMode = document.getElementById('partMode').value;
+  const formatTarget = document.getElementById('chkFormatTarget').checked;
+  const targetDrive = document.getElementById('targetDrive').value.trim() || 'C:';
+  if (!dryRun && formatTarget && document.getElementById('deployMode').value !== 'file_only') {
+    const ok = confirm(`주의! 선택한 ${ids.length}대 PC의 대상 OS 드라이브(${targetDrive})를 빠른 포맷(NTFS)한 뒤 이미지를 적용합니다.\n(다른 파티션/디스크는 건드리지 않습니다.)\n계속 진행하시겠습니까?`);
+    if (!ok) return;
+  }
+
+  const payload = {
+    agent_ids: ids,
+    file_path: filePath,
+    mode: document.getElementById('deployMode').value,
+    wim_index: parseInt(document.getElementById('wimIndex').value || '1', 10),
+    disk_index: parseInt(document.getElementById('diskIndex').value || '0', 10),
+    partition_mode: partMode,
+    target_drive: targetDrive,
+    efi_drive: document.getElementById('efiDrive').value.trim(),
+    format_target: formatTarget,
+    setup_bootloader: document.getElementById('chkBootloader').checked,
+    auto_reboot: document.getElementById('chkReboot').checked,
+    dest_file_path: document.getElementById('destFilePath').value.trim() || null,
+    dry_run: dryRun,
+    force_relay: document.getElementById('chkForceRelay').checked,
+    max_concurrent: parseInt(document.getElementById('maxConc').value || '8', 10),
+    bandwidth_limit_mbps: parseFloat(document.getElementById('bwLimit').value || '0')
+  };
+
+  const res = await fetch('/api/deploy', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    alert(data.error || '배포 시작 실패');
+  }
+}
+
+async function cancelJob(jobId, agentId) {
+  await fetch('/api/deploy/cancel', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ job_id: jobId, agent_id: agentId })
+  });
+}
+
+function renderJobs() {
+  const grid = document.getElementById('jobsGrid');
+  const list = Array.from(jobsMap.values());
+  if (list.length === 0) {
+    grid.innerHTML = '<div style="color:var(--muted);">진행 중이거나 최근 실행된 더빙 작업이 없습니다.</div>';
+    return;
+  }
+  grid.innerHTML = list.map(j => {
+    const isP2P = (j.transport || '').includes('P2P');
+    const trClass = isP2P ? 'p2p' : (j.transport || '').includes('RELAY') ? 'relay' : '';
+    const fillClass = j.finished ? (j.success ? 'done' : 'fail') : '';
+    const cancelBtn = !j.finished
+      ? `<button class="sm danger" onclick="cancelJob('${esc(j.job_id)}','${esc(j.agent_id)}')">취소</button>`
+      : '';
+    return `<div class="job-card">
+      <div class="row" style="justify-content:space-between;">
+        <div><b>${esc(j.hostname)}</b> <span class="mono" style="color:var(--muted)">(${esc(j.job_id)})</span></div>
+        <div class="row">
+          <span class="badge ${trClass}">${esc(j.transport)}</span>
+          ${cancelBtn}
+        </div>
+      </div>
+      <div class="row" style="justify-content:space-between; font-size:12px;">
+        <span>${esc(j.stage)} — ${esc(j.message)}</span>
+        <span class="mono">${j.percent.toFixed(1)}% · ${j.speed_mbps.toFixed(1)} MB/s</span>
+      </div>
+      <div class="prog-track"><div class="prog-fill ${fillClass}" style="width:${Math.min(100, Math.max(0, j.percent))}%"></div></div>
+      <div class="log-box">${esc((j.logs || []).slice(-18).join('\n'))}</div>
+    </div>`;
+  }).join('');
+}
+
+async function runNatDiagnose() {
+  document.getElementById('natBadge').textContent = 'NAT: 측정 중...';
+  const res = await fetch('/api/diagnose-nat', { method: 'POST' });
+  const data = await res.json();
+  alert(`NAT 진단 완료\n유형: ${data.nat_type}\nSTUN-A 공인주소: ${data.public_addr_a || '응답없음'}\nSTUN-B 공인주소: ${data.public_addr_b || '응답없음'}`);
+}
+
+async function refreshAll() {
+  const [stR, flR, jbR, fwR] = await Promise.all([
+    fetch('/api/status'), fetch('/api/fleet'), fetch('/api/jobs'), fetch('/api/forwards')
+  ]);
+  updateStatusUI(await stR.json());
+  fleet = await flR.json();
+  renderFleet();
+  const jobs = await jbR.json();
+  jobsMap.clear();
+  jobs.forEach(j => jobsMap.set(`${j.job_id}:${j.agent_id}`, j));
+  renderJobs();
+  renderForwards(await fwR.json());
+}
+
+// ---------------- TCP Port Forwarding (SSH / RDP) ----------------
+function syncForwardAgentSelect() {
+  const sel = document.getElementById('fwdAgent');
+  if (!sel) return;
+  const prev = sel.value;
+  if (fleet.length === 0) {
+    sel.innerHTML = '<option value="">온라인 PC 없음</option>';
+    return;
+  }
+  sel.innerHTML = fleet.map(a => {
+    const hn = (a.info && a.info.hostname) || a.agent_id;
+    const grp = (a.info && a.info.group) || 'DEFAULT';
+    return `<option value="${esc(a.agent_id)}">${esc(hn)} (${esc(grp)})</option>`;
+  }).join('');
+  if (prev && fleet.some(a => a.agent_id === prev)) sel.value = prev;
+}
+
+function applyFwdPreset(localPort, targetPort) {
+  document.getElementById('fwdLocalPort').value = localPort;
+  document.getElementById('fwdTargetHost').value = '127.0.0.1';
+  document.getElementById('fwdTargetPort').value = targetPort;
+}
+
+async function startForwardReq(agentId, localPort, targetHost, targetPort) {
+  if (!agentId) { alert('대상 PC를 선택하세요.'); return; }
+  const btn = document.getElementById('btnStartFwd');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch('/api/forwards', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        agent_id: agentId,
+        local_port: localPort,
+        target_host: targetHost || '127.0.0.1',
+        target_port: targetPort,
+        force_relay: document.getElementById('chkForceRelay').checked
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      alert(data.error || '포트포워딩 시작 실패');
+    } else {
+      await refreshForwards();
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function startForwardFromForm() {
+  const agentId = document.getElementById('fwdAgent').value;
+  const localPort = parseInt(document.getElementById('fwdLocalPort').value || '0', 10);
+  const targetHost = document.getElementById('fwdTargetHost').value.trim() || '127.0.0.1';
+  const targetPort = parseInt(document.getElementById('fwdTargetPort').value || '22', 10);
+  await startForwardReq(agentId, localPort, targetHost, targetPort);
+}
+
+async function quickForward(agentId, preferredLocalPort, targetPort) {
+  const existing = await (await fetch('/api/forwards')).json();
+  const used = new Set(existing.map(f => f.local_port));
+  let lp = preferredLocalPort;
+  while (used.has(lp)) lp++;
+  document.getElementById('fwdAgent').value = agentId;
+  document.getElementById('fwdLocalPort').value = lp;
+  document.getElementById('fwdTargetHost').value = '127.0.0.1';
+  document.getElementById('fwdTargetPort').value = targetPort;
+  await startForwardReq(agentId, lp, '127.0.0.1', targetPort);
+}
+
+async function stopForward(id) {
+  await fetch('/api/forwards/stop', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ id })
+  });
+  await refreshForwards();
+}
+
+async function refreshForwards() {
+  try {
+    const list = await (await fetch('/api/forwards')).json();
+    renderForwards(list);
+  } catch {}
+}
+
+function copyCmd(txt, btn) {
+  navigator.clipboard.writeText(txt).then(() => {
+    const old = btn.textContent;
+    btn.textContent = '복사됨!';
+    setTimeout(() => { btn.textContent = old; }, 1200);
+  }).catch(() => prompt('명령어를 복사하세요:', txt));
+}
+
+function renderForwards(list) {
+  const wrap = document.getElementById('forwardsWrap');
+  if (!list || list.length === 0) {
+    wrap.innerHTML = '<div style="color:var(--muted);">활성화된 TCP 포트포워딩이 없습니다. 위에서 프리셋을 선택하거나 PC 목록의 [SSH] / [RDP] 버튼을 누르세요.</div>';
+    return;
+  }
+  wrap.innerHTML = `<table>
+    <thead>
+      <tr>
+        <th>로컬 접속 주소</th>
+        <th>대상 PC → 원격지</th>
+        <th>전송 경로</th>
+        <th>연결 / 트래픽</th>
+        <th>빠른 접속 명령</th>
+        <th>제어</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${list.map(f => {
+        const tClass = (f.transport || '').includes('P2P') ? 'p2p' : 'relay';
+        const cmd = f.target_port === 22
+          ? `ssh -p ${f.local_port} user@127.0.0.1`
+          : f.target_port === 3389
+          ? `mstsc /v:127.0.0.1:${f.local_port}`
+          : `127.0.0.1:${f.local_port}`;
+        const errHtml = f.last_error ? `<div style="color:#fca5a5; font-size:11px; margin-top:2px;">⚠ ${esc(f.last_error)}</div>` : '';
+        return `<tr>
+          <td class="mono" style="font-weight:700; color:#93c5fd;">127.0.0.1:${f.local_port}</td>
+          <td>
+            <div style="font-weight:600;">${esc(f.hostname)}</div>
+            <div class="mono" style="color:var(--muted);">${esc(f.target_host)}:${f.target_port}</div>
+            ${errHtml}
+          </td>
+          <td><span class="badge ${tClass}">${esc(f.transport)}</span> <span class="badge ok">${esc(f.status)}</span></td>
+          <td class="mono">활성 ${f.active_conns} · ↑${fmtBytes(f.bytes_tx)} / ↓${fmtBytes(f.bytes_rx)}</td>
+          <td>
+            <div class="row">
+              <span class="mono" style="background:#090c10; padding:3px 6px; border-radius:4px; border:1px solid #21262d;">${esc(cmd)}</span>
+              <button class="sm" onclick="copyCmd('${esc(cmd)}', this)">복사</button>
+            </div>
+          </td>
+          <td><button class="sm danger" onclick="stopForward('${esc(f.id)}')">중지</button></td>
+        </tr>`;
+      }).join('')}
+    </tbody>
+  </table>`;
+}
+
+setInterval(refreshForwards, 3000);
+
+// Live Event WebSocket
+function connectEventsWs() {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const ws = new WebSocket(`${proto}//${location.host}/api/events`);
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.event === 'status') updateStatusUI(msg);
+    else if (msg.event === 'fleet') { fleet = msg.fleet || []; renderFleet(); }
+    else if (msg.event === 'job_update') {
+      jobsMap.set(`${msg.job_id}:${msg.agent_id}`, msg);
+      renderJobs();
+    } else if (msg.event === 'job_log') {
+      const k = `${msg.job_id}:${msg.agent_id}`;
+      const j = jobsMap.get(k);
+      if (j) {
+        j.logs = j.logs || [];
+        j.logs.push(msg.line);
+        if (j.logs.length > 200) j.logs.shift();
+        renderJobs();
+      }
+    }
+  };
+  ws.onclose = () => setTimeout(connectEventsWs, 2000);
+}
+
+// ---------------- Remote Desktop + Shell ----------------
+const canvas = document.getElementById('remoteCanvas');
+const ctx = canvas.getContext('2d');
+const screenPane = document.querySelector('.screen-pane');
+
+function fitCanvasToPane() {
+  if (!canvas.width || !canvas.height) return;
+  const pw = screenPane.clientWidth;
+  const ph = screenPane.clientHeight;
+  if (pw <= 0 || ph <= 0) return;
+  const scale = Math.min(pw / canvas.width, ph / canvas.height);
+  canvas.style.width = Math.floor(canvas.width * scale) + 'px';
+  canvas.style.height = Math.floor(canvas.height * scale) + 'px';
+}
+
+if (typeof ResizeObserver !== 'undefined') {
+  new ResizeObserver(() => fitCanvasToPane()).observe(screenPane);
+}
+window.addEventListener('resize', fitCanvasToPane);
+
+function toggleShellPane() {
+  const mb = document.querySelector('.modal-body');
+  const hidden = mb.classList.toggle('hide-shell');
+  document.getElementById('btnToggleShell').textContent = hidden ? 'CMD 보기' : 'CMD 숨기기';
+  requestAnimationFrame(fitCanvasToPane);
+}
+
+function openRemote(agentId, hostname) {
+  closeRemote();
+  remoteAgentId = agentId;
+  shellStarted = false;
+  document.getElementById('remoteTitle').textContent = `원격지원 — ${hostname} (${agentId})`;
+  document.getElementById('remoteTransportBadge').className = 'badge warn';
+  document.getElementById('remoteTransportBadge').textContent = '홀펀칭/연결 중...';
+  document.getElementById('shellOut').textContent = '원격 세션 연결 중...\n';
+  document.getElementById('remoteModal').classList.add('open');
+
+  const forceRelay = document.getElementById('chkForceRelay').checked ? '1' : '0';
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  remoteWs = new WebSocket(`${proto}//${location.host}/api/remote/${encodeURIComponent(agentId)}?force_relay=${forceRelay}`);
+  remoteWs.binaryType = 'arraybuffer';
+
+  remoteWs.onmessage = async (ev) => {
+    if (ev.data instanceof ArrayBuffer) {
+      const dv = new DataView(ev.data);
+      if (dv.byteLength < 13) return;
+      const sw = dv.getUint16(0, false);
+      const sh = dv.getUint16(2, false);
+      const x = dv.getUint16(4, false);
+      const y = dv.getUint16(6, false);
+      const w = dv.getUint16(8, false);
+      const h = dv.getUint16(10, false);
+      if (canvas.width !== sw || canvas.height !== sh) {
+        canvas.width = sw;
+        canvas.height = sh;
+        const rb = document.getElementById('remoteResBadge');
+        rb.textContent = `${sw}×${sh}`;
+        rb.style.display = 'inline-flex';
+        fitCanvasToPane();
+      }
+      const blob = new Blob([ev.data.slice(13)], { type: 'image/jpeg' });
+      const bmp = await createImageBitmap(blob);
+      ctx.drawImage(bmp, x, y, w, h);
+      bmp.close();
+    } else {
+      const msg = JSON.parse(ev.data);
+      if (msg.type === 'connected') {
+        const b = document.getElementById('remoteTransportBadge');
+        b.textContent = msg.transport;
+        b.className = 'badge ' + (msg.transport.includes('P2P') ? 'p2p' : 'relay');
+        appendShell(`[연결됨: ${msg.transport}]\n`);
+      } else if (msg.type === 'error') {
+        const b = document.getElementById('remoteTransportBadge');
+        b.textContent = '연결 실패';
+        b.className = 'badge err';
+        appendShell(`[오류] ${msg.message}\n`);
+      } else if (msg.cmd === 'shell_output') {
+        appendShell(msg.data);
+      } else if (msg.cmd === 'disks_result') {
+        appendShell('\n--- 디스크 최신 목록 ---\n' +
+          (msg.disks || []).map(d => `Disk ${d.index}: ${d.model} | ${fmtBytes(d.size_bytes)} | ${d.bus_type} | ${d.partition_style} | ${(d.volumes||[]).join(',')}`).join('\n') +
+          '\n------------------------\n');
+      } else if (msg.cmd === 'error') {
+        appendShell(`[에이전트 오류] ${msg.message}\n`);
+      }
+    }
+  };
+  remoteWs.onclose = () => {
+    const b = document.getElementById('remoteTransportBadge');
+    b.textContent = '연결 종료';
+    b.className = 'badge';
+  };
+}
+
+function closeRemote() {
+  if (remoteWs) { try { remoteWs.close(); } catch {} remoteWs = null; }
+  remoteAgentId = null;
+  document.getElementById('remoteModal').classList.remove('open');
+}
+
+function sendRemoteCmd(obj) {
+  if (remoteWs && remoteWs.readyState === WebSocket.OPEN) {
+    remoteWs.send(JSON.stringify(obj));
+  }
+}
+
+function applyScreenParams() {
+  sendRemoteCmd({
+    type: 'screen_start',
+    fps: parseInt(document.getElementById('remoteFps').value, 10),
+    quality: parseInt(document.getElementById('remoteQuality').value, 10)
+  });
+}
+
+function startRemoteShell() {
+  shellStarted = true;
+  sendRemoteCmd({ type: 'shell_start' });
+}
+
+function sendShellLine() {
+  const inp = document.getElementById('shellIn');
+  const text = inp.value;
+  inp.value = '';
+  if (!shellStarted) startRemoteShell();
+  sendRemoteCmd({ type: 'shell_input', data: text + '\r\n' });
+}
+
+function appendShell(txt) {
+  const out = document.getElementById('shellOut');
+  out.textContent += txt;
+  out.scrollTop = out.scrollHeight;
+}
+
+function confirmRemoteReboot() {
+  if (confirm('현재 원격 연결된 WinPE PC를 재부팅하시겠습니까?')) {
+    sendRemoteCmd({ type: 'reboot' });
+  }
+}
+
+function sendShortcut(vks) {
+  for (const vk of vks) {
+    sendRemoteCmd({ type: 'input', event: { action: 'key', vk, down: true } });
+  }
+  for (const vk of [...vks].reverse()) {
+    sendRemoteCmd({ type: 'input', event: { action: 'key', vk, down: false } });
+  }
+}
+
+// Mouse & Keyboard capture on Canvas
+function normPos(e) {
+  const r = canvas.getBoundingClientRect();
+  return {
+    x: Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width))),
+    y: Math.max(0, Math.min(1, (e.clientY - r.top) / Math.max(1, r.height)))
+  };
+}
+let lastMoveTs = 0;
+canvas.addEventListener('mousemove', e => {
+  const now = performance.now();
+  if (now - lastMoveTs < 35) return;
+  lastMoveTs = now;
+  const p = normPos(e);
+  sendRemoteCmd({ type: 'input', event: { action: 'mouse_move', x: p.x, y: p.y } });
+});
+canvas.addEventListener('mousedown', e => {
+  e.preventDefault(); canvas.focus();
+  const p = normPos(e);
+  const btn = e.button === 2 ? 'right' : e.button === 1 ? 'middle' : 'left';
+  sendRemoteCmd({ type: 'input', event: { action: 'mouse_button', button: btn, down: true, x: p.x, y: p.y } });
+});
+canvas.addEventListener('mouseup', e => {
+  e.preventDefault();
+  const p = normPos(e);
+  const btn = e.button === 2 ? 'right' : e.button === 1 ? 'middle' : 'left';
+  sendRemoteCmd({ type: 'input', event: { action: 'mouse_button', button: btn, down: false, x: p.x, y: p.y } });
+});
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  sendRemoteCmd({ type: 'input', event: { action: 'mouse_wheel', delta: e.deltaY < 0 ? 120 : -120 } });
+}, { passive: false });
+canvas.addEventListener('keydown', e => {
+  e.preventDefault();
+  sendRemoteCmd({ type: 'input', event: { action: 'key', vk: e.keyCode || 0, down: true } });
+});
+canvas.addEventListener('keyup', e => {
+  e.preventDefault();
+  sendRemoteCmd({ type: 'input', event: { action: 'key', vk: e.keyCode || 0, down: false } });
+});
+
+refreshAll();
+connectEventsWs();
+</script>
+</body>
+</html>
