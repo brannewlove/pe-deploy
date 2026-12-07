@@ -206,28 +206,54 @@ async fn run_agent_loop(args: &Args, stun_host: &str) -> Result<()> {
         Arc::new(Mutex::new(HashMap::new()));
     let (status_notify_tx, mut status_notify_rx) = mpsc::unbounded_channel::<Option<DeployProgress>>();
 
-    // Forward live deploy status updates to Relay so Fleet Dashboard stays updated
+    // Forward live deploy status updates & periodic disk/volume label changes to Relay
     let ws_out_status = ws_out_tx.clone();
     let mut info_for_status = agent_info.clone();
     let status_task = tokio::spawn(async move {
-        while let Some(prog) = status_notify_rx.recv().await {
-            if let Some(p) = &prog {
-                info_for_status.status = if p.finished {
-                    if p.success { "done".to_string() } else { "error".to_string() }
-                } else {
-                    "deploying".to_string()
-                };
-            } else {
-                info_for_status.status = "idle".to_string();
+        let mut disk_tick = tokio::time::interval(Duration::from_secs(5));
+        disk_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        disk_tick.tick().await; // skip immediate first tick
+        loop {
+            tokio::select! {
+                Some(prog) = status_notify_rx.recv() => {
+                    if let Some(p) = &prog {
+                        info_for_status.status = if p.finished {
+                            if p.success { "done".to_string() } else { "error".to_string() }
+                        } else {
+                            "deploying".to_string()
+                        };
+                        if p.finished {
+                            info_for_status.disks = tokio::task::block_in_place(sysinfo::enumerate_disks);
+                        }
+                    } else {
+                        info_for_status.status = "idle".to_string();
+                    }
+                    info_for_status.active_deploy = prog;
+                    let _ = send_signal(
+                        &ws_out_status,
+                        &SignalMsg::AgentUpdate {
+                            info: info_for_status.clone(),
+                        },
+                    )
+                    .await;
+                }
+                _ = disk_tick.tick() => {
+                    let latest_disks = tokio::task::block_in_place(sysinfo::enumerate_disks);
+                    let old_json = serde_json::to_string(&info_for_status.disks).unwrap_or_default();
+                    let new_json = serde_json::to_string(&latest_disks).unwrap_or_default();
+                    if old_json != new_json {
+                        info_for_status.disks = latest_disks;
+                        let _ = send_signal(
+                            &ws_out_status,
+                            &SignalMsg::AgentUpdate {
+                                info: info_for_status.clone(),
+                            },
+                        )
+                        .await;
+                    }
+                }
+                else => break,
             }
-            info_for_status.active_deploy = prog;
-            let _ = send_signal(
-                &ws_out_status,
-                &SignalMsg::AgentUpdate {
-                    info: info_for_status.clone(),
-                },
-            )
-            .await;
         }
     });
 

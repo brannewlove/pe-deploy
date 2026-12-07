@@ -32,6 +32,8 @@ pub struct BatchDeployRequest {
     pub efi_drive: String,
     #[serde(default)]
     pub format_target: bool,
+    #[serde(default)]
+    pub format_label: String,
     #[serde(default = "default_true")]
     pub setup_bootloader: bool,
     #[serde(default)]
@@ -321,6 +323,7 @@ impl DeployOrchestrator {
             target_drive: req.target_drive.clone(),
             efi_drive: req.efi_drive.clone(),
             format_target: req.format_target,
+            format_label: req.format_label.clone(),
             setup_bootloader: req.setup_bootloader,
             auto_reboot: req.auto_reboot,
             dest_file_path: req.dest_file_path.clone(),

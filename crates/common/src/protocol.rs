@@ -304,6 +304,8 @@ pub struct DeployConfig {
     pub efi_drive: String,      // e.g. "S:" or "" for auto-detect
     #[serde(default)]
     pub format_target: bool,    // Quick-format target_drive (NTFS) before applying WIM
+    #[serde(default)]
+    pub format_label: String,   // Optional NTFS volume label after quick format (e.g. "Windows")
     pub setup_bootloader: bool,
     pub auto_reboot: bool,
     #[serde(default)]

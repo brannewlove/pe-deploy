@@ -256,7 +256,7 @@ async fn run_deploy_pipeline(
                 },
             )
             .await;
-            run_quick_format(target_letter, &tunnel_tx, &cfg.job_id).await?;
+            run_quick_format(target_letter, &cfg.format_label, &tunnel_tx, &cfg.job_id).await?;
         } else {
             let winapps = PathBuf::from(format!("{}\\Program Files\\WindowsApps", target_root.trim_end_matches('\\')));
             if winapps.exists() {
@@ -677,19 +677,40 @@ async fn run_deploy_pipeline(
 
 async fn run_quick_format(
     target_letter: char,
+    format_label: &str,
     tunnel_tx: &TunnelSender,
     job_id: &str,
 ) -> Result<()> {
     let drive = format!("{}:", target_letter);
+    let clean_label: String = format_label
+        .trim()
+        .chars()
+        .filter(|c| !matches!(c, '"' | '/' | '\\' | ':' | '*' | '?' | '<' | '>' | '|'))
+        .take(32)
+        .collect();
+
+    let mut args = vec![
+        drive.clone(),
+        "/FS:NTFS".to_string(),
+        "/Q".to_string(),
+        "/Y".to_string(),
+    ];
+    if !clean_label.is_empty() {
+        args.push(format!("/V:{}", clean_label));
+    }
+
     send_log(
         tunnel_tx,
         job_id,
-        format!("실행: format.com {} /FS:NTFS /Q /Y (기존 파티션 유지, 볼륨만 빠른 포맷)", drive),
+        format!(
+            "실행: format.com {} (기존 파티션 유지, 볼륨만 빠른 포맷)",
+            args.join(" ")
+        ),
     )
     .await;
 
     let out = Command::new("format.com")
-        .args([&drive, "/FS:NTFS", "/Q", "/Y"])
+        .args(&args)
         .output()
         .await
         .context("format.com 실행 실패")?;

@@ -182,7 +182,8 @@ fn enumerate_disks_win32() -> Vec<DiskInfo> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::Storage::FileSystem::{
-        CreateFileW, GetLogicalDrives, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+        CreateFileW, GetLogicalDrives, GetVolumeInformationW, FILE_SHARE_READ, FILE_SHARE_WRITE,
+        OPEN_EXISTING,
     };
     use windows_sys::Win32::System::IO::DeviceIoControl;
     use windows_sys::Win32::System::Ioctl::{
@@ -233,10 +234,33 @@ fn enumerate_disks_win32() -> Vec<DiskInfo> {
                     let extents = &*(ext_buf.as_ptr() as *const VOLUME_DISK_EXTENTS);
                     if extents.NumberOfDiskExtents > 0 {
                         let d_idx = extents.Extents[0].DiskNumber;
+                        let root_w = to_wide(&format!("{}:\\", letter));
+                        let mut label_buf = [0u16; 261];
+                        let label_ok = GetVolumeInformationW(
+                            root_w.as_ptr(),
+                            label_buf.as_mut_ptr(),
+                            label_buf.len() as u32,
+                            std::ptr::null_mut(),
+                            std::ptr::null_mut(),
+                            std::ptr::null_mut(),
+                            std::ptr::null_mut(),
+                            0,
+                        );
+                        let label = if label_ok != 0 {
+                            let len = label_buf.iter().position(|&c| c == 0).unwrap_or(0);
+                            String::from_utf16_lossy(&label_buf[..len]).trim().to_string()
+                        } else {
+                            String::new()
+                        };
+                        let vol_str = if label.is_empty() {
+                            format!("{}:", letter)
+                        } else {
+                            format!("{}: [{}]", letter, label)
+                        };
                         disk_volumes
                             .entry(d_idx)
                             .or_default()
-                            .push(format!("{}:", letter));
+                            .push(vol_str);
                     }
                 }
                 CloseHandle(h);
