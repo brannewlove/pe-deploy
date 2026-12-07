@@ -1,5 +1,7 @@
+mod desktop;
 mod input;
 mod screen;
+mod session_launcher;
 mod shell;
 mod sysinfo;
 mod wim_deploy;
@@ -64,6 +66,10 @@ struct Args {
     /// Custom stable agent ID (defaults to hostname + MAC hash)
     #[arg(long, env = "PE_AGENT_ID")]
     agent_id: Option<String>,
+
+    /// Run as SYSTEM Session-0 supervisor that spawns worker in active console session
+    #[arg(long, default_value_t = false)]
+    console_supervisor: bool,
 }
 
 enum SessionEvent {
@@ -93,6 +99,19 @@ async fn main() -> Result<()> {
         .init();
 
     let args = Args::parse();
+    desktop::prevent_system_sleep();
+
+    if args.console_supervisor {
+        return session_launcher::run_console_supervisor();
+    }
+
+    tokio::spawn(async {
+        loop {
+            tokio::time::sleep(Duration::from_secs(30)).await;
+            desktop::prevent_system_sleep();
+        }
+    });
+
     let stun_host = args.stun_host.clone().unwrap_or_else(|| {
         url::Url::parse(&args.server)
             .ok()
@@ -518,6 +537,7 @@ async fn serve_tunnel(
                 };
                 match msg {
                     ControlMsg::ScreenStart { fps, quality } => {
+                        desktop::wake_display();
                         if let Some(stop) = screen_stop_tx.take() {
                             let _ = stop.send(());
                         }

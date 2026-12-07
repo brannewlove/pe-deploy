@@ -128,6 +128,9 @@
     width: 96vw; height: 92vh; background: var(--panel); border: 1px solid var(--border);
     border-radius: 10px; display: flex; flex-direction: column; overflow: hidden;
   }
+  .modal:fullscreen {
+    width: 100vw; height: 100vh; border: none; border-radius: 0;
+  }
   .modal-body {
     flex: 1; min-height: 0; display: grid; grid-template-columns: 1.7fr 1fr; overflow: hidden;
   }
@@ -138,7 +141,21 @@
     background: #000; display: flex; align-items: center; justify-content: center;
     min-width: 0; min-height: 0; overflow: hidden; position: relative; border-right: 1px solid var(--border);
   }
-  #remoteCanvas { display: block; outline: none; cursor: crosshair; }
+  .screen-pane.zoomed {
+    overflow: auto; align-items: flex-start; justify-content: flex-start;
+  }
+  .screen-pane:fullscreen {
+    width: 100vw; height: 100vh; border: none; background: #000;
+  }
+  .fs-toolbar {
+    display: none; position: fixed; top: 8px; left: 50%; transform: translateX(-50%);
+    z-index: 2000; background: rgba(22, 27, 34, 0.88); border: 1px solid var(--border);
+    border-radius: 999px; padding: 5px 10px; gap: 6px; align-items: center;
+    opacity: 0.25; transition: opacity .2s; backdrop-filter: blur(6px);
+  }
+  .screen-pane:fullscreen .fs-toolbar { display: flex; }
+  .fs-toolbar:hover { opacity: 1; }
+  #remoteCanvas { display: block; outline: none; cursor: crosshair; flex-shrink: 0; }
   .shell-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #0a0d12; overflow: hidden; }
   .shell-out {
     flex: 1; padding: 10px; overflow-y: auto; font-family: Consolas, monospace;
@@ -354,6 +371,11 @@
         <button class="sm" onclick="sendShortcut([0x5B, 0x52])" title="Win+R 실행창">Win+R</button>
         <button class="sm" onclick="sendShortcut([0x12, 0x09])" title="Alt+Tab 창 전환">Alt+Tab</button>
         <button class="sm" onclick="sendRemoteCmd({type:'refresh_disks'})">디스크 조회</button>
+        <button class="sm" onclick="adjustZoom(-0.25)" title="축소 (Ctrl+휠)">－</button>
+        <button class="sm" id="btnZoomLabel" onclick="setZoom(null)" title="클릭 시 창 크기에 맞춤">맞춤</button>
+        <button class="sm" onclick="adjustZoom(0.25)" title="확대 (Ctrl+휠)">＋</button>
+        <button class="sm" onclick="setZoom(1.0)" title="원본 1:1 크기 (100%)">1:1</button>
+        <button class="sm" id="btnToggleFullscreen" onclick="toggleRemoteFullscreen()">⛶ 전체화면</button>
         <button class="sm" id="btnToggleShell" onclick="toggleShellPane()">CMD 숨기기</button>
         <button class="sm" onclick="startRemoteShell()">CMD 시작</button>
         <button class="sm danger" onclick="confirmRemoteReboot()">재부팅</button>
@@ -362,6 +384,14 @@
     </div>
     <div class="modal-body">
       <div class="screen-pane">
+        <div class="fs-toolbar">
+          <button class="sm" onclick="adjustZoom(-0.25)">－</button>
+          <button class="sm" id="btnFsZoomLabel" onclick="setZoom(null)">맞춤</button>
+          <button class="sm" onclick="adjustZoom(0.25)">＋</button>
+          <button class="sm" onclick="setZoom(1.0)">1:1</button>
+          <button class="sm" onclick="sendRemoteCmd({type:'screen_key_frame'})">갱신</button>
+          <button class="sm danger" onclick="toggleRemoteFullscreen()">전체화면 종료 (ESC)</button>
+        </div>
         <canvas id="remoteCanvas" tabindex="0"></canvas>
       </div>
       <div class="shell-pane">
@@ -836,15 +866,49 @@ function connectEventsWs() {
 const canvas = document.getElementById('remoteCanvas');
 const ctx = canvas.getContext('2d');
 const screenPane = document.querySelector('.screen-pane');
+let remoteZoom = null; // null = fit to pane, number = explicit scale (e.g. 1.0 = 100%)
+
+function updateZoomLabels() {
+  const txt = remoteZoom === null ? '맞춤' : `${Math.round(remoteZoom * 100)}%`;
+  const b1 = document.getElementById('btnZoomLabel');
+  const b2 = document.getElementById('btnFsZoomLabel');
+  if (b1) b1.textContent = txt;
+  if (b2) b2.textContent = txt;
+}
+
+function setZoom(z) {
+  remoteZoom = z === null ? null : Math.max(0.25, Math.min(3.0, Math.round(z * 100) / 100));
+  updateZoomLabels();
+  fitCanvasToPane();
+}
+
+function adjustZoom(delta) {
+  if (!canvas.width || !canvas.height) return;
+  let base = remoteZoom;
+  if (base === null) {
+    const pw = screenPane.clientWidth || 1;
+    const ph = screenPane.clientHeight || 1;
+    base = Math.min(pw / canvas.width, ph / canvas.height);
+  }
+  setZoom(base + delta);
+}
 
 function fitCanvasToPane() {
   if (!canvas.width || !canvas.height) return;
   const pw = screenPane.clientWidth;
   const ph = screenPane.clientHeight;
   if (pw <= 0 || ph <= 0) return;
-  const scale = Math.min(pw / canvas.width, ph / canvas.height);
-  canvas.style.width = Math.floor(canvas.width * scale) + 'px';
-  canvas.style.height = Math.floor(canvas.height * scale) + 'px';
+  const fitScale = Math.min(pw / canvas.width, ph / canvas.height);
+  const scale = remoteZoom === null ? fitScale : remoteZoom;
+  const cw = Math.floor(canvas.width * scale);
+  const ch = Math.floor(canvas.height * scale);
+  canvas.style.width = cw + 'px';
+  canvas.style.height = ch + 'px';
+  if (remoteZoom !== null && (cw > pw || ch > ph)) {
+    screenPane.classList.add('zoomed');
+  } else {
+    screenPane.classList.remove('zoomed');
+  }
 }
 
 if (typeof ResizeObserver !== 'undefined') {
@@ -858,6 +922,24 @@ function toggleShellPane() {
   document.getElementById('btnToggleShell').textContent = hidden ? 'CMD 보기' : 'CMD 숨기기';
   requestAnimationFrame(fitCanvasToPane);
 }
+
+function toggleRemoteFullscreen() {
+  if (!document.fullscreenElement) {
+    if (screenPane && screenPane.requestFullscreen) {
+      screenPane.requestFullscreen().catch(() => {});
+    }
+  } else {
+    document.exitFullscreen().catch(() => {});
+  }
+}
+
+document.addEventListener('fullscreenchange', () => {
+  const btn = document.getElementById('btnToggleFullscreen');
+  if (btn) {
+    btn.textContent = document.fullscreenElement ? '⛶ 전체화면 종료' : '⛶ 전체화면';
+  }
+  setTimeout(fitCanvasToPane, 60);
+});
 
 function openRemote(agentId, hostname) {
   closeRemote();
@@ -927,6 +1009,7 @@ function openRemote(agentId, hostname) {
 }
 
 function closeRemote() {
+  if (document.fullscreenElement) { try { document.exitFullscreen(); } catch {} }
   if (remoteWs) { try { remoteWs.close(); } catch {} remoteWs = null; }
   remoteAgentId = null;
   document.getElementById('remoteModal').classList.remove('open');
@@ -1011,6 +1094,10 @@ canvas.addEventListener('mouseup', e => {
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
+  if (e.ctrlKey) {
+    adjustZoom(e.deltaY < 0 ? 0.15 : -0.15);
+    return;
+  }
   sendRemoteCmd({ type: 'input', event: { action: 'mouse_wheel', delta: e.deltaY < 0 ? 120 : -120 } });
 }, { passive: false });
 canvas.addEventListener('keydown', e => {

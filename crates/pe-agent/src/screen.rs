@@ -164,18 +164,29 @@ fn encode_jpeg_rect(
 
 #[cfg(windows)]
 fn capture_gdi_rgb() -> Result<(usize, usize, Vec<u8>)> {
+    crate::desktop::switch_to_input_desktop();
+
     use windows_sys::Win32::Graphics::Gdi::{
         BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC,
         GetDIBits, ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
         SRCCOPY,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN,
+        GetSystemMetrics, SM_CXSCREEN, SM_CXVIRTUALSCREEN, SM_CYSCREEN, SM_CYVIRTUALSCREEN,
+        SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
     };
 
     unsafe {
-        let w = GetSystemMetrics(SM_CXSCREEN).max(0) as usize;
-        let h = GetSystemMetrics(SM_CYSCREEN).max(0) as usize;
+        let mut vx = GetSystemMetrics(SM_XVIRTUALSCREEN);
+        let mut vy = GetSystemMetrics(SM_YVIRTUALSCREEN);
+        let mut w = GetSystemMetrics(SM_CXVIRTUALSCREEN).max(0) as usize;
+        let mut h = GetSystemMetrics(SM_CYVIRTUALSCREEN).max(0) as usize;
+        if w == 0 || h == 0 {
+            vx = 0;
+            vy = 0;
+            w = GetSystemMetrics(SM_CXSCREEN).max(0) as usize;
+            h = GetSystemMetrics(SM_CYSCREEN).max(0) as usize;
+        }
         if w == 0 || h == 0 {
             return Ok((0, 0, Vec::new()));
         }
@@ -195,8 +206,8 @@ fn capture_gdi_rgb() -> Result<(usize, usize, Vec<u8>)> {
             w as i32,
             h as i32,
             hdc_screen,
-            0,
-            0,
+            vx,
+            vy,
             SRCCOPY,
         );
 

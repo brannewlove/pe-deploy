@@ -2,6 +2,9 @@ use pe_common::protocol::InputEvent;
 
 #[cfg(windows)]
 pub fn inject_input(event: &InputEvent) {
+    crate::desktop::switch_to_input_desktop();
+    crate::desktop::wake_display();
+
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
         SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
         KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN,
