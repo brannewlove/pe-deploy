@@ -1,6 +1,6 @@
 @echo off
 REM ============================================================================
-REM Master PC Controller Launcher (Web UI: http://127.0.0.1:8080)
+REM Master PC Controller Launcher (Web UI: http://127.0.0.1:18080)
 REM ============================================================================
 setlocal
 
@@ -11,7 +11,7 @@ set "PE_STUN_PORT_B=3479"
 set "PE_TOKEN=4225fc3e6786424de5e49a409066235fdfb050acdddf9b15"
 set "PE_CERT_SHA256=c4b6baf6cd84b5f24d67fbf9a345974248e50855c0b12f769e40b0d0a123b254"
 set "PE_INSECURE=false"
-set "PE_UI_ADDR=127.0.0.1:8080"
+set "PE_UI_ADDR=127.0.0.1:18080"
 
 set "EXTRA_ARGS="
 if not "%PE_CERT_SHA256%"=="" (
